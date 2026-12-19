@@ -224,7 +224,7 @@ class Demo {
           paidAmount: dibayar,
           dueDate: status == 'piutang' ? dbDay(hariIni.add(const Duration(days: 7))) : '',
         );
-        await _mundurkan('sales', sale.id!, sale.invoiceNo, 'TK', waktu, urutHari);
+        await _mundurkan('sales', sale.id, sale.invoiceNo, 'TK', waktu, urutHari);
       } else {
         final sup = pemasok[jenis - 1];
         final pilih = <Product>{};
@@ -244,7 +244,7 @@ class Demo {
           paidAmount: jenis == 3 ? 0 : null,
           dueDate: jenis == 3 ? dbDay(hariIni.add(const Duration(days: 14))) : '',
         );
-        await _mundurkan('purchases', pb.id!, pb.invoiceNo, 'PB', waktu, urutHari);
+        await _mundurkan('purchases', pb.id, pb.invoiceNo, 'PB', waktu, urutHari);
       }
     }
 
