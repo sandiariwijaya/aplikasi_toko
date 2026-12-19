@@ -1,0 +1,88 @@
+name: Build APK Toko Demo
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: any
+          cache: false
+
+      - name: Pastikan Flutter terbaru (Dart >= 3.7)
+        run: |
+          flutter upgrade --force || true
+          flutter --version
+
+      - name: Lengkapi folder platform Android
+        run: flutter create --org com.sandi --project-name aplikasi_toko --platforms android .
+
+      - name: Atur tanda tangan APK & minSdk
+        run: |
+          if [ -f tool/patch_android.py ]; then python3 tool/patch_android.py; else echo "tool/patch_android.py tidak ada - dilewati (APK ditandatangani kunci debug)"; fi
+
+      # VERSI DEMO: ID paket & nama berbeda agar bisa dipasang berdampingan dengan aplikasi asli
+      - name: Ganti ID paket & nama aplikasi (Demo)
+        run: |
+          F=android/app/build.gradle.kts
+          [ -f "$F" ] || F=android/app/build.gradle
+          if ! grep -q '\.demo"' "$F"; then
+            sed -i -E 's/(applicationId[[:space:]]*=?[[:space:]]*")([^"]+)"/\1\2.demo"/' "$F"
+          fi
+          grep -n "applicationId" "$F" || true
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i -E 's/android:label="[^"]*"/android:label="Toko Demo"/' "$M"
+          grep -n "android:label" "$M" || true
+
+      - name: Matikan lint vital (bug lint pada plugin)
+        run: |
+          F=android/build.gradle.kts
+          [ -f "$F" ] || F=android/build.gradle
+          if ! grep -q "lintVital" "$F"; then
+            printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> "$F"
+          fi
+          tail -5 "$F"
+
+      - name: Ambil paket
+        run: flutter pub get
+
+      - name: Analisa kode
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Tes
+        run: |
+          if [ -d test ]; then flutter test; else echo "Folder test tidak ada - dilewati"; fi
+
+      # Nomor build (versionCode) naik otomatis setiap build -> wajib untuk upload ulang ke Google Play
+      - name: Build APK
+        run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      - name: Build AAB (untuk Google Play)
+        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+
+      - name: Ganti nama file
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/AplikasiTokoDemo.apk
+          cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/bundle/release/AplikasiTokoDemo-${{ github.run_number }}.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aplikasi-toko-demo-apk
+          path: build/app/outputs/flutter-apk/AplikasiTokoDemo.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aplikasi-toko-demo-aab-playstore
+          path: build/app/outputs/bundle/release/AplikasiTokoDemo-${{ github.run_number }}.aab
